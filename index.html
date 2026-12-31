@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="./manifest.json">
+  <title>Quản lý Kế hoạch AI</title>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root { --primary:#4f46e5; --bg:#f8fafc; --card:#fff; --text:#0f172a; --muted:#64748b; --border:#e2e8f0; }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); padding-bottom:80px; }
+    header { position:sticky; top:0; z-index:10; background:var(--primary); color:#fff; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; }
+    header h1 { margin:0; font-size:17px; }
+    main { max-width:680px; margin:0 auto; padding:12px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:10px; }
+    .btn { background:var(--primary); color:#fff; border:none; border-radius:10px; padding:10px 14px; font-weight:600; cursor:pointer; font-size:14px; }
+    .btn:disabled { opacity:.5; }
+    .btn-outline { background:#fff; color:var(--primary); border:1px solid var(--primary); }
+    .btn-sm { padding:6px 10px; font-size:12px; border-radius:8px; }
+    .btn-danger { background:#ef4444; }
+    input, select, textarea { width:100%; padding:10px; border:1px solid var(--border); border-radius:10px; font-size:14px; margin-top:4px; margin-bottom:10px; background:#fff; }
+    label { font-size:12px; font-weight:600; color:var(--muted); display:block; }
+    .chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:8px; }
+    .chip { white-space:nowrap; padding:6px 12px; border-radius:99px; border:1px solid var(--border); background:#fff; font-size:12px; cursor:pointer; }
+    .chip.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+    .badge { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:99px; }
+    .b-DEADLINE { background:#fee2e2; color:#b91c1c; }
+    .b-EVENT_PREP { background:#fef3c7; color:#b45309; }
+    .b-HOLIDAY { background:#dcfce7; color:#15803d; }
+    .b-BIRTHDAY { background:#fce7f3; color:#be185d; }
+    .b-LUNAR_MEMORIAL { background:#ede9fe; color:#6d28d9; }
+    .row { display:flex; gap:8px; align-items:center; }
+    .between { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .done-item { opacity:.55; text-decoration:line-through; }
+    nav { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--border); display:flex; padding-bottom:env(safe-area-inset-bottom); z-index:20; }
+    nav button { flex:1; border:none; background:none; padding:10px 4px; font-size:12px; color:var(--muted); cursor:pointer; font-weight:600; }
+    nav button.active { color:var(--primary); }
+    .hidden { display:none !important; }
+    .banner { background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af; padding:10px 12px; border-radius:10px; font-size:13px; margin-bottom:10px; }
+    .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:flex-end; justify-content:center; z-index:30; }
+    .modal { background:#fff; width:100%; max-width:680px; border-radius:16px 16px 0 0; padding:16px; max-height:90vh; overflow-y:auto; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>📅 Kế hoạch công việc</h1>
+  <button class="btn btn-sm" style="background:rgba(255,255,255,.2)" onclick="openAddModal()">+ Thêm</button>
+</header>
+
+<main>
+  <div id="calBanner" class="banner hidden">
+    🎉 Đã tạo lịch riêng cho bạn! Hãy mở <b>Gmail</b> và bấm <b>"Thêm lịch này"</b> (1 lần duy nhất) để điện thoại tự động nhắc việc.
+  </div>
+
+  <!-- TAB 1: DANH SÁCH -->
+  <section id="tab-tasks">
+    <div class="chips" id="filterChips"></div>
+    <div id="taskList"></div>
+  </section>
+
+  <!-- TAB 2: NẠP FILE AI -->
+  <section id="tab-ai" class="hidden">
+    <div class="card">
+      <label>Chọn file kế hoạch (PDF, Ảnh, Word .docx, Excel .xlsx, TXT)</label>
+      <input type="file" id="aiFile" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.xls,.csv,.txt">
+      <label>Hoặc dán trực tiếp nội dung kế hoạch</label>
+      <textarea id="aiText" rows="3" placeholder="Dán lịch họp, bảng kế hoạch tuần, danh sách sinh nhật/ngày giỗ..."></textarea>
+      <label class="row" style="margin-bottom:10px; color:var(--text);">
+        <input type="checkbox" id="saveDrive" style="width:auto;margin:0"> Lưu file gốc lên Google Drive
+      </label>
+      <button class="btn" id="btnParse" style="width:100%" onclick="runAiParse()">✨ Phân tích lịch bằng AI</button>
+    </div>
+
+    <div id="aiResultBox" class="hidden">
+      <div class="card">
+        <div class="between" style="margin-bottom:8px">
+          <b>Chọn công việc liên quan đến bạn</b>
+          <button class="btn btn-sm btn-outline" onclick="toggleAllAi()">Chọn / Bỏ tất cả</button>
+        </div>
+        <input id="aiFilter" placeholder="Lọc nhanh theo tên bạn, tổ/bộ phận hoặc từ khóa..." oninput="renderAiCandidates()">
+        <div id="aiCandidates"></div>
+        <button class="btn" id="btnSaveAi" style="width:100%;margin-top:8px" onclick="saveSelectedAi()">💾 Nạp các việc đã chọn vào Lịch</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: CÀI ĐẶT -->
+  <section id="tab-settings" class="hidden">
+    <div class="card">
+      <label>Email nhận lịch (Google Calendar)</label>
+      <input id="cfgEmail" type="email" placeholder="tenban@gmail.com">
+      <label>Tên hiển thị</label>
+      <input id="cfgName" placeholder="Ví dụ: Nhật Khánh">
+      <label>Apps Script Web App URL</label>
+      <input id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec">
+      <button class="btn" style="width:100%" onclick="saveSettings()">Lưu & Đồng bộ dữ liệu</button>
+    </div>
+    <div class="card" style="font-size:13px;color:var(--muted)">
+      <b>Cài lên màn hình chính điện thoại:</b><br>
+      • <b>iPhone (Safari):</b> Bấm nút Chia sẻ (↑) → <i>Thêm vào MH chính</i>.<br>
+      • <b>Android (Chrome):</b> Bấm menu (⋮) → <i>Cài đặt ứng dụng</i>.
+    </div>
+  </section>
+</main>
+
+<!-- MODAL THÊM THỦ CÔNG -->
+<div id="addModal" class="modal-bg hidden" onclick="if(event.target===this)closeAddModal()">
+  <div class="modal">
+    <div class="between"><h3 style="margin:0 0 10px">Thêm công việc / Sự kiện</h3><button class="btn btn-sm btn-outline" onclick="closeAddModal()">Đóng</button></div>
+    <label>Loại lịch</label>
+    <select id="mType" onchange="toggleModalFields()">
+      <option value="DEADLINE">⏰ Công việc có hạn chót</option>
+      <option value="EVENT_PREP">📌 Tổ chức sự kiện (nhắc liên tục trước ngày)</option>
+      <option value="HOLIDAY">🏮 Lịch nghỉ (từ ngày - đến ngày)</option>
+      <option value="BIRTHDAY">🎂 Sinh nhật (dương lịch, lặp hằng năm)</option>
+      <option value="LUNAR_MEMORIAL">🕯️ Ngày giỗ (âm lịch, lặp hằng năm)</option>
+    </select>
+    <label>Tiêu đề</label><input id="mTitle" placeholder="Nhập tên công việc / sự kiện">
+    <div id="mSolarBox">
+      <div class="row">
+        <div style="flex:1"><label id="lblStart">Ngày bắt đầu / Ngày diễn ra</label><input id="mStart" type="date"></div>
+        <div style="flex:1" id="mEndWrap"><label>Đến ngày / Hạn chót</label><input id="mEnd" type="date"></div>
+      </div>
+    </div>
+    <div id="mLunarBox" class="hidden">
+      <div class="row">
+        <div style="flex:1"><label>Ngày Âm lịch</label><input id="mLDay" type="number" min="1" max="30"></div>
+        <div style="flex:1"><label>Tháng Âm lịch</label><input id="mLMonth" type="number" min="1" max="12"></div>
+      </div>
+      <label class="row" style="margin-bottom:10px;color:var(--text)"><input type="checkbox" id="mLeap" style="width:auto;margin:0"> Tháng nhuận</label>
+    </div>
+    <label>Nhắc trước (số ngày)</label><input id="mRemind" type="number" value="1" min="1">
+    <label>Ghi chú</label><textarea id="mNotes" rows="2"></textarea>
+    <button class="btn" style="width:100%" onclick="submitManualTask()">Lưu & Đẩy lên Calendar</button>
+  </div>
+</div>
+
+<nav>
+  <button id="nav-tasks" class="active" onclick="switchTab('tasks')">📋 Kế hoạch</button>
+  <button id="nav-ai" onclick="switchTab('ai')">✨ Nạp AI</button>
+  <button id="nav-settings" onclick="switchTab('settings')">⚙️ Cài đặt</button>
+</nav>
+
+<script>
+const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbyuacVT79yhXvoTAuoz219NhrhWMobC2IVxi7MHBK5YvhlbCcFicUBhwfI4wZxEtubGPA/exec'; // Dán URL Web App của bạn vào đây để mọi người dùng chung không cần tự nhập
+const TYPE_LABELS = {
+  ALL: 'Tất cả', DEADLINE: 'Hạn chót', EVENT_PREP: 'Sự kiện',
+  HOLIDAY: 'Lịch nghỉ', BIRTHDAY: 'Sinh nhật', LUNAR_MEMORIAL: 'Ngày giỗ ÂL', DONE: 'Đã xong'
+};
+
+let state = {
+  email: localStorage.getItem('wp_email') || '',
+  name: localStorage.getItem('wp_name') || '',
+  apiUrl: localStorage.getItem('wp_url') || DEFAULT_API_URL,
+  tasks: [],
+  filter: 'ALL',
+  aiItems: [],
+  aiFileUrl: ''
+};
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+
+async function apiCall(payload) {
+  if (!state.apiUrl) throw new Error('Chưa cấu hình Apps Script Web App URL trong mục Cài đặt.');
+  const res = await fetch(state.apiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload),
+    redirect: 'follow'
+  });
+  const data = await res.json();
+  if (!data.ok) throw new Error(data.error || 'Lỗi máy chủ');
+  return data;
+}
+
+function switchTab(name) {
+  ['tasks', 'ai', 'settings'].forEach(t => {
+    document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
+    document.getElementById('nav-' + t).classList.toggle('active', t === name);
+  });
+}
+
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+function renderFilters() {
+  document.getElementById('filterChips').innerHTML = Object.entries(TYPE_LABELS).map(([k, v]) =>
+    `<button class="chip ${state.filter===k?'active':''}" onclick="state.filter='${k}';renderFilters();renderTasks()">${v}</button>`
+  ).join('');
+}
+
+function renderTasks() {
+  const list = state.tasks.filter(t => {
+    if (state.filter === 'DONE') return t.status === 'DONE';
+    if (state.filter === 'ALL') return t.status !== 'DONE';
+    return t.type === state.filter && t.status !== 'DONE';
+  });
+
+  const el = document.getElementById('taskList');
+  if (!list.length) { el.innerHTML = '<div class="card" style="text-align:center;color:var(--muted)">Chưa có công việc nào ở mục này.</div>'; return; }
+
+  el.innerHTML = list.map(t => {
+    const dateStr = t.type === 'LUNAR_MEMORIAL'
+      ? `Âm lịch: ${t.lunar_day}/${t.lunar_month}${t.is_leap?' (nhuận)':''} hằng năm`
+      : [t.start_date, t.end_date && t.end_date !== t.start_date ? '→ ' + t.end_date : ''].filter(Boolean).join(' ');
+    const canToggle = t.type === 'DEADLINE' || t.type === 'EVENT_PREP';
+    return `<div class="card ${t.status==='DONE'?'done-item':''}">
+      <div class="between">
+        <span class="badge b-${t.type}">${TYPE_LABELS[t.type] || t.type}</span>
+        <div class="row">
+          ${canToggle ? `<button class="btn btn-sm btn-outline" onclick="toggleDone('${t.id}','${t.status==='DONE'?'TODO':'DONE'}')">${t.status==='DONE'?'Mở lại':'✓ Xong'}</button>` : ''}
+          <button class="btn btn-sm btn-danger" onclick="deleteTask('${t.id}')">Xóa</button>
+        </div>
+      </div>
+      <div style="font-weight:700;margin:6px 0 2px">${esc(t.title)}</div>
+      <div style="font-size:12px;color:var(--muted)">📆 ${esc(dateStr)} ${t.remind_days ? `• Nhắc trước ${t.remind_days} ngày` : ''}</div>
+      ${t.notes ? `<div style="font-size:13px;margin-top:4px">${esc(t.notes)}</div>` : ''}
+      ${t.source_file_url ? `<a href="${esc(t.source_file_url)}" target="_blank" style="font-size:12px;color:var(--primary)">📎 Xem file gốc</a>` : ''}
+    </div>`;
+  }).join('');
+}
+
+async function initApp() {
+  document.getElementById('cfgEmail').value = state.email;
+  document.getElementById('cfgName').value = state.name;
+  document.getElementById('cfgUrl').value = state.apiUrl;
+  renderFilters();
+  if (!state.email || !state.apiUrl) { switchTab('settings'); return; }
+  try {
+    const res = await apiCall({ action: 'initUser', email: state.email, name: state.name });
+    state.tasks = res.tasks || [];
+    if (res.isNewCalendar) document.getElementById('calBanner').classList.remove('hidden');
+    renderTasks();
+  } catch (e) { alert('Lỗi đồng bộ: ' + e.message); }
+}
+
+async function saveSettings() {
+  state.email = document.getElementById('cfgEmail').value.trim();
+  state.name = document.getElementById('cfgName').value.trim();
+  state.apiUrl = document.getElementById('cfgUrl').value.trim();
+  localStorage.setItem('wp_email', state.email);
+  localStorage.setItem('wp_name', state.name);
+  localStorage.setItem('wp_url', state.apiUrl);
+  await initApp();
+  switchTab('tasks');
+}
+
+async function toggleDone(id, status) {
+  try {
+    const res = await apiCall({ action: 'toggleDone', email: state.email, id, status });
+    state.tasks = res.tasks; renderTasks();
+  } catch (e) { alert(e.message); }
+}
+
+async function deleteTask(id) {
+  if (!confirm('Xóa công việc này khỏi bảng và lịch?')) return;
+  try {
+    const res = await apiCall({ action: 'deleteTask', email: state.email, id });
+    state.tasks = res.tasks; renderTasks();
+  } catch (e) { alert(e.message); }
+}
+
+// --- PHÂN TÍCH MỌI DẠNG FILE BẰNG AI ---
+async function runAiParse() {
+  const file = document.getElementById('aiFile').files[0];
+  const pasted = document.getElementById('aiText').value.trim();
+  if (!file && !pasted) return alert('Hãy chọn file hoặc dán nội dung kế hoạch.');
+
+  const btn = document.getElementById('btnParse');
+  btn.disabled = true; btn.textContent = '⏳ Đang đọc file & phân tích AI...';
+  try {
+    let payload = { action: 'parseFile', email: state.email, saveToDrive: document.getElementById('saveDrive').checked };
+    if (file) {
+      payload.fileName = file.name;
+      payload.mimeType = file.type || 'application/octet-stream';
+      const ext = file.name.split('.').pop().toLowerCase();
+
+      if (ext === 'docx') {
+        const res = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+        payload.extractedText = res.value;
+      } else if (['xlsx', 'xls', 'csv'].includes(ext)) {
+        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+        payload.extractedText = wb.SheetNames.map(n => `--- SHEET: ${n} ---\n` + XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\n\n');
+      } else if (ext === 'txt') {
+        payload.extractedText = await file.text();
+      } else {
+        payload.base64Data = await fileToBase64(file);
+      }
+      if (payload.saveToDrive && !payload.base64Data) payload.base64Data = await fileToBase64(file);
+    } else {
+      payload.extractedText = pasted;
+    }
+
+    const res = await apiCall(payload);
+    state.aiFileUrl = res.source_file_url || '';
+    state.aiItems = (res.items || []).map((it, idx) => ({ ...it, _idx: idx, _checked: true, source_file_url: state.aiFileUrl }));
+    document.getElementById('aiResultBox').classList.remove('hidden');
+    renderAiCandidates();
+  } catch (e) {
+    alert('Lỗi phân tích: ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '✨ Phân tích lịch bằng AI';
+  }
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1]);
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+function renderAiCandidates() {
+  const q = document.getElementById('aiFilter').value.trim().toLowerCase();
+  const filtered = state.aiItems.filter(it => !q || JSON.stringify(it).toLowerCase().includes(q));
+  document.getElementById('aiCandidates').innerHTML = filtered.map(it => `
+    <div class="card" style="padding:10px">
+      <label class="row" style="color:var(--text);font-size:14px">
+        <input type="checkbox" ${it._checked?'checked':''} style="width:auto;margin:0" onchange="state.aiItems[${it._idx}]._checked=this.checked">
+        <b>${esc(it.title)}</b>
+      </label>
+      <div style="font-size:12px;color:var(--muted);margin:4px 0 0 22px">
+        <span class="badge b-${it.type}">${TYPE_LABELS[it.type]||it.type}</span>
+        ${it.type==='LUNAR_MEMORIAL' ? `${it.lunar_day}/${it.lunar_month} ÂL` : `${it.start_date||''} ${it.end_date?'→ '+it.end_date:''}`}
+        ${it.assignee ? ` • Phụ trách: <b>${esc(it.assignee)}</b>` : ''}
+      </div>
+      ${it.notes ? `<div style="font-size:12px;color:var(--muted);margin:2px 0 0 22px">${esc(it.notes)}</div>` : ''}
+    </div>
+  `).join('');
+}
+
+function toggleAllAi() {
+  const anyUnchecked = state.aiItems.some(i => !i._checked);
+  state.aiItems.forEach(i => i._checked = anyUnchecked);
+  renderAiCandidates();
+}
+
+async function saveSelectedAi() {
+  const chosen = state.aiItems.filter(i => i._checked);
+  if (!chosen.length) return alert('Hãy tick ít nhất 1 công việc.');
+  const btn = document.getElementById('btnSaveAi');
+  btn.disabled = true; btn.textContent = '⏳ Đang nạp vào Sheet & Calendar...';
+  try {
+    const res = await apiCall({ action: 'saveTasks', email: state.email, name: state.name, tasks: chosen });
+    state.tasks = res.tasks;
+    document.getElementById('aiResultBox').classList.add('hidden');
+    document.getElementById('aiFile').value = '';
+    document.getElementById('aiText').value = '';
+    renderTasks(); switchTab('tasks');
+    alert(`Đã nạp thành công ${res.savedCount} công việc!`);
+  } catch (e) { alert(e.message); }
+  finally { btn.disabled = false; btn.textContent = '💾 Nạp các việc đã chọn vào Lịch'; }
+}
+
+// --- THÊM THỦ CÔNG ---
+function openAddModal() { document.getElementById('addModal').classList.remove('hidden'); toggleModalFields(); }
+function closeAddModal() { document.getElementById('addModal').classList.add('hidden'); }
+function toggleModalFields() {
+  const t = document.getElementById('mType').value;
+  document.getElementById('mLunarBox').classList.toggle('hidden', t !== 'LUNAR_MEMORIAL');
+  document.getElementById('mSolarBox').classList.toggle('hidden', t === 'LUNAR_MEMORIAL');
+  document.getElementById('mEndWrap').classList.toggle('hidden', t === 'BIRTHDAY');
+  document.getElementById('mRemind').value = t === 'EVENT_PREP' ? 5 : (t === 'LUNAR_MEMORIAL' ? 2 : 1);
+}
+async function submitManualTask() {
+  const task = {
+    type: document.getElementById('mType').value,
+    title: document.getElementById('mTitle').value.trim(),
+    start_date: document.getElementById('mStart').value,
+    end_date: document.getElementById('mEnd').value,
+    lunar_day: Number(document.getElementById('mLDay').value) || 0,
+    lunar_month: Number(document.getElementById('mLMonth').value) || 0,
+    is_leap: document.getElementById('mLeap').checked,
+    remind_days: Number(document.getElementById('mRemind').value) || 1,
+    notes: document.getElementById('mNotes').value.trim()
+  };
+  if (!task.title) return alert('Nhập tiêu đề công việc.');
+  try {
+    const res = await apiCall({ action: 'saveTasks', email: state.email, name: state.name, tasks: [task] });
+    state.tasks = res.tasks; renderTasks(); closeAddModal();
+  } catch (e) { alert(e.message); }
+}
+
+initApp();
+</script>
+</body>
+</html>
