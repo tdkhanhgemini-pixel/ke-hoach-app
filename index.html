@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
+<link rel="apple-touch-icon" href="./icon-192.png">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#4f46e5">
@@ -49,7 +50,10 @@
 <body>
 <header>
   <h1>📅 Kế hoạch công việc</h1>
-  <button class="btn btn-sm" style="background:rgba(255,255,255,.2)" onclick="openAddModal()">+ Thêm</button>
+  <div class="row">
+    <button id="btnInstall" class="btn btn-sm hidden" style="background:#10b981" onclick="installPWA()">📲 Cài app</button>
+    <button class="btn btn-sm" style="background:rgba(255,255,255,.2)" onclick="openAddModal()">+ Thêm</button>
+  </div>
 </header>
 
 <main>
@@ -390,6 +394,38 @@ async function submitManualTask() {
 }
 
 initApp();
+let deferredPrompt = null;
+const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+
+// Tự hiện nút trên iPhone/iPad nếu chưa cài
+if (isIos && !isStandalone) {
+  document.getElementById('btnInstall').classList.remove('hidden');
+}
+
+// Bắt sự kiện cài 1 chạm trên Android & Máy tính (Chrome/Edge)
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  if (!isStandalone) document.getElementById('btnInstall').classList.remove('hidden');
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredPrompt = null;
+  document.getElementById('btnInstall').classList.add('hidden');
+});
+
+async function installPWA() {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === 'accepted') document.getElementById('btnInstall').classList.add('hidden');
+    deferredPrompt = null;
+  } else if (isIos) {
+    alert('Trên iPhone/iPad:\n1. Bấm biểu tượng Chia sẻ (ô vuông có mũi tên lên ↑) ở thanh dưới Safari.\n2. Chọn "Thêm vào MH chính" → Thêm.');
+  }
+}
+
 </script>
 </body>
 </html>
